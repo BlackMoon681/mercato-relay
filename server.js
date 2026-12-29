@@ -22,17 +22,23 @@ function handle(sock, m) {
     const s = room.seats[seat];
     if (s.sock && s.sock !== sock) s.sock.destroy();
     s.sock = sock; sock.room = room; sock.seat = seat; room.emptySince = 0;
-    send(s, { t: 'room', code: room.code, seat, key: s.key });
+    send(s, { t: 'room', code: room.code, seat, key: s.key, public: room.game !== null });
     announce(room);
   };
   const name = String(m.name || '').trim().slice(0, 18) || 'Club';
   const newSeat = () => ({ name, key: crypto.randomBytes(16).toString('hex'), sock: null });
   if (!sock.room) {
-    if (m.t === 'create') {
+    if (m.t === 'quick') {
+      // somebody of the same game waiting in an open room, else a new open room
+      const open = [...rooms.values()].find(r => r.game === String(m.game || '') && !r.locked && r.seats.length < r.max && r.seats[0].sock);
+      if (open) { open.seats.push(newSeat()); return enter(open, open.seats.length - 1); }
+    }
+    if (m.t === 'create' || m.t === 'quick') {
       if (rooms.size >= MAX_ROOMS) return fail('The server is full');
       let code;
       do code = Array.from({ length: 5 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-      const room = { code, seats: [newSeat()], locked: false, emptySince: 0 };
+      const max = Math.min(12, Math.max(2, Number(m.max) || 4));
+      const room = { code, seats: [newSeat()], locked: false, emptySince: 0, max, game: m.t === 'quick' ? String(m.game || '') : null };
       rooms.set(code, room);
       return enter(room, 0);
     }
@@ -40,7 +46,7 @@ function handle(sock, m) {
     if (!room) return fail('No room with this code');
     if (m.t === 'join') {
       if (room.locked) return fail('This game has already started');
-      if (room.seats.length >= 4) return fail('This room is full');
+      if (room.seats.length >= room.max) return fail('This room is full');
       room.seats.push(newSeat());
       return enter(room, room.seats.length - 1);
     }
