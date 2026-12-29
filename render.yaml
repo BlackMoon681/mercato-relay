@@ -1,0 +1,13 @@
+# Render blueprint: the relay that passes messages between friends in a room, and collects error reports.
+services:
+  - type: web
+    name: mercato-relay
+    runtime: node
+    plan: free
+    buildCommand: "echo no dependencies"
+    startCommand: node server.js
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: REPORTS_KEY
+        generateValue: true
